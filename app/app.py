@@ -213,8 +213,13 @@ cannot score well by guessing "positive" every time.
 ## Models
 | Model | Accuracy | Macro F1 |
 |---|---|---|
-| TF-IDF + Logistic Regression (baseline) | TBA | TBA |
-| DistilBERT (fine-tuned) | TBA | TBA |
+| TF-IDF + Logistic Regression (baseline) | 0.820 | 0.668 |
+| TF-IDF + LinearSVC | 0.875 | 0.632 |
+| DistilBERT (fine-tuned, used in this portal) | 0.899 | 0.730 |
+
+All three models were tested on the same 20,000 held-out reviews. DistilBERT scored
+highest on both measures, so the portal uses it. Neutral is the weakest class
+(F1 0.44, against 0.80 for negative and 0.96 for positive).
 
 ## Limitations
 - Trained on English food reviews, so other languages and product types may get less accurate labels.
