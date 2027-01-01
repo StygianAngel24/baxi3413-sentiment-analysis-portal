@@ -1,51 +1,42 @@
 """
 model.py - sentiment prediction (owner: Role 2, Harith)
 
-This file holds the "contract" between the model and the portal:
-
+Contract:
     predict(text) -> (label, confidence)
-
     label       one of "positive", "neutral", "negative"
     confidence  float between 0 and 1
-
-The version below is a PLACEHOLDER that guesses from a small word list, so the
-portal can be built and tested before the real model is ready. To plug in the
-real model, Harith replaces the body of predict() (for example, load the saved
-TF-IDF + Logistic Regression pipeline with joblib, or a DistilBERT pipeline),
-keeping the same input and output format. Nothing else in the portal changes.
-
-Important for the TF-IDF model: the review must be cleaned with the SAME
-clean_and_tokenize() function Kavi used on the training data (copy it into this
-file) before it goes into the vectorizer. Otherwise the words the model sees at
-prediction time will not match the words it learned from. DistilBERT takes the
-raw review text, so it needs no cleaning.
 """
 
+import torch
+from transformers import AutoTokenizer, AutoModelForSequenceClassification
+
+MODEL_ID = "Hugginharredd/reviewsense-distilbert"
 LABELS = ["positive", "neutral", "negative"]
 
-_POSITIVE = {"good", "great", "love", "delicious", "tasty", "best", "excellent",
-             "fresh", "recommend", "perfect", "amazing", "happy", "yummy"}
-_NEGATIVE = {"bad", "terrible", "awful", "stale", "worst", "disgusting", "broken",
-             "expensive", "disappointed", "horrible", "waste", "late", "rotten"}
+_device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+_tokenizer = AutoTokenizer.from_pretrained(MODEL_ID)
+_model = AutoModelForSequenceClassification.from_pretrained(MODEL_ID).to(_device)
+_model.eval()
 
 
-def predict(text):
-    """Return (label, confidence) for one review.
+def predict(text: str) -> tuple[str, float]:
+    """Return (label, confidence) for one customer review."""
+    text = str(text).strip()
+    if not text:
+        return "neutral", 0.0
 
-    PLACEHOLDER: counts positive and negative words. A "not" right before a
-    word flips it, so "not good" counts as negative.
-    """
-    words = str(text).lower().replace("n't", " not").split()
-    score = 0
-    for i, w in enumerate(words):
-        w = w.strip(".,!?;:\"'()")
-        sign = -1 if i > 0 and words[i - 1] in {"not", "no", "never"} else 1
-        if w in _POSITIVE:
-            score += sign
-        elif w in _NEGATIVE:
-            score -= sign
-    if score > 0:
-        return "positive", min(0.95, 0.6 + 0.1 * score)
-    if score < 0:
-        return "negative", min(0.95, 0.6 + 0.1 * -score)
-    return "neutral", 0.5
+    inputs = _tokenizer(
+        text,
+        return_tensors="pt",
+        truncation=True,
+        max_length=128,
+    ).to(_device)
+
+    with torch.no_grad():
+        logits = _model(**inputs).logits
+        probs = torch.softmax(logits, dim=-1)[0]
+
+    pred_id = int(torch.argmax(probs).item())
+    label = _model.config.id2label[pred_id]
+    confidence = round(float(probs[pred_id].item()), 4)
+    return label, confidence
